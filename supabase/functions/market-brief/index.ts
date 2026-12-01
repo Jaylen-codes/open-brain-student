@@ -21,7 +21,7 @@
 // ============================================================================
 
 import { admin, corsHeaders, json, signedInUser } from '../_shared/http.ts'
-import { askClaude } from '../_shared/claude.ts'
+import { askClaude, explainError } from '../_shared/claude.ts'
 import { searchBrain } from '../_shared/search.ts'
 import { connectionsOf, loadSystem, renderHits } from '../_shared/system-map.ts'
 
@@ -125,6 +125,6 @@ ${renderHits(goals)}`,
     return json({ ok: true, id: thought.id, brief })
   } catch (err) {
     console.error('[brief] Failed:', err instanceof Error ? err.message : String(err))
-    return json({ ok: false, error: 'The market brief failed — see logs.' }, 500)
+    return json({ ok: false, error: 'The market brief failed. ' + explainError(err) }, 500)
   }
 })

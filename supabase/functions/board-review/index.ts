@@ -26,7 +26,7 @@
 // ============================================================================
 
 import { admin, corsHeaders, json, signedInUser } from '../_shared/http.ts'
-import { askClaude } from '../_shared/claude.ts'
+import { askClaude, explainError } from '../_shared/claude.ts'
 import { parseJsonObject } from '../_shared/llm.ts'
 import { searchBrain } from '../_shared/search.ts'
 import { type Connection, connectionsOf, loadSystem, type Node, renderHits, renderSystem } from '../_shared/system-map.ts'
@@ -229,7 +229,10 @@ Deno.serve(async (req) => {
       return [{ user_id: userId, member_id: members[i].id, node_id: nodeId, thought_id: thoughtId,
         subject: subject.slice(0, 2000), ...r.value }]
     })
-    if (!rows.length) return json({ ok: false, error: 'The Board could not reach a verdict. Try again in a moment.' }, 502)
+    if (!rows.length) {
+      const first = results.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
+      return json({ ok: false, error: 'The Board could not reach a verdict. ' + (first ? explainError(first.reason) : '') }, 502)
+    }
 
     const { data: saved, error } = await admin.from('cc_reviews').insert(rows).select()
     if (error) throw error

@@ -57,10 +57,26 @@ function receipt(userId: string | undefined, source: string | undefined, inTok: 
   }
 }
 
+// Turn an API failure into something the owner can act on.
+export function explainError(err: unknown): string {
+  // deno-lint-ignore no-explicit-any
+  const e = err as any
+  const status = Number(e?.status ?? 0)
+  const msg = String(e?.error?.error?.message ?? e?.message ?? err)
+  if (/credit balance|billing|payment/i.test(msg)) return 'Your Anthropic account is out of credit. Add credit at console.anthropic.com → Billing.'
+  if (status === 401 || /api key|authentication/i.test(msg)) return 'Supabase has the wrong or an expired ANTHROPIC_API_KEY. Make a new key at console.anthropic.com and update the secret.'
+  if (status === 429) return 'Claude is rate-limiting your account right now. Wait a minute and try again.'
+  if (status === 529 || /overloaded/i.test(msg)) return 'Claude is overloaded right now. Try again in a minute.'
+  if (/timed? ?out|abort/i.test(msg)) return 'Claude took too long to answer. Try again.'
+  if (/declined/i.test(msg)) return 'Claude declined that request.'
+  return 'Error: ' + msg.slice(0, 200)
+}
+
 export async function askClaude(req: ClaudeRequest): Promise<string> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set in Supabase secrets.')
-  const client = new Anthropic({ apiKey })
+  // Finish (or fail clearly) before Supabase's own time limit cuts the function off.
+  const client = new Anthropic({ apiKey, timeout: 110_000, maxRetries: 1 })
 
   const tools = req.webSearch
     ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: req.webSearch }]

@@ -980,7 +980,9 @@ async function applyUpdate(i) {
         const { error } = await db.from('cc_connections').update({ access: c.access }).eq('id', x.id); if (error) throw error
       }
     }
-    const adds = (u.add_connections || []).filter(c => c && c.system && !mine.some(x => same(x.system, c.system)))
+    // Systems still connected after the removals above (so "disconnect X + connect X" re-adds X)
+    const kept = mine.filter(x => !(u.remove_connections || []).some(sys => same(x.system, sys)))
+    const adds = (u.add_connections || []).filter(c => c && c.system && !kept.some(x => same(x.system, c.system)))
     if (adds.length) {
       const { error } = await db.from('cc_connections').insert(adds.map(c => ({
         node_id: n.id, system: String(c.system), access: ACCESS.includes(c.access) ? c.access : 'read', detail: c.detail || '' })))

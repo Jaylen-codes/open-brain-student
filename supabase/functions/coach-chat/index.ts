@@ -20,11 +20,11 @@
 // ============================================================================
 
 import { admin, corsHeaders, json, signedInUser } from '../_shared/http.ts'
-import { askClaude, type Turn } from '../_shared/claude.ts'
+import { askClaude, explainError, type Turn } from '../_shared/claude.ts'
 import { searchBrain } from '../_shared/search.ts'
 import { type Connection, loadSystem, type Node, renderHits, renderSystem } from '../_shared/system-map.ts'
 
-const HISTORY = 20
+const HISTORY = 12
 const MAX_MESSAGES_PER_HOUR = 60
 const DAY = 86400_000
 
@@ -52,7 +52,7 @@ FORMATS — the app turns these fenced blocks into interactive cards, so follow 
 \`\`\`update
 [{"node":"exact name on the map","description":"...","status":"active|building|planned|paused","runs_on":"...","instructions":"...","add_connections":[{"system":"...","access":"read|write|read/write|admin","detail":"..."}],"remove_connections":["system name"],"set_access":[{"system":"...","access":"read"}]}]
 \`\`\`
-Include only the fields that change. After an update, ask the next most important question (another questions block) if any remain.
+Include only the fields that change. To change how much access an existing connection has, use "set_access" — never remove and re-add the same system. After an update, ask the next most important question (another questions block) if any remain.
 
 3) Only if the owner asks for new agents or seats, you may use:
 \`\`\`proposal
@@ -191,7 +191,7 @@ ${message}`
     turns.push({ role: 'user', content: context })
 
     const reply = await askClaude({
-      system: SYSTEM, messages: turns, effort: 'medium', maxTokens: 8000,
+      system: SYSTEM, messages: turns, effort: 'medium', maxTokens: 6000,
       userId: user.id, source: audit ? 'coach:audit' : 'coach',
     })
 
@@ -207,6 +207,6 @@ ${message}`
     return json({ ok: true, reply, issues: issues.length })
   } catch (err) {
     console.error('[coach] Failed:', err instanceof Error ? err.message : String(err))
-    return json({ ok: false, error: 'The coach is unavailable right now. Try again in a moment.' }, 500)
+    return json({ ok: false, error: explainError(err) }, 500)
   }
 })
