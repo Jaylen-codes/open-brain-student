@@ -935,7 +935,8 @@ async function sendCoach(audit, preset) {
   if (!preset && $('coachText')) $('coachText').value = ''
   if (openPanel && openPanel.type === 'coach') refreshPanel()
   try {
-    await callFn('coach-chat', audit ? { audit: true } : { message: text })
+    // `suggest` keeps this working even if the server still runs the older coach code
+    await callFn('coach-chat', audit ? { audit: true, suggest: true } : { message: text })
     coachBusy = false
     await loadAll()
   } catch (e) {
