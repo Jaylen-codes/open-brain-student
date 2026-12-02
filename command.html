@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="Command Center">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
+  <script src="voice.js" defer></script>
   <style>
     :root {
       --bg: #070b14; --bg2: #0c1322; --panel: #0f1829; --line: #1c2a44;
@@ -718,7 +719,7 @@ function nodePanel(n) {
       <button class="btn" style="margin-top:6px" onclick="openEditor({ kind: 'agent', parent_id: '${n.id}' })">＋ Add agent here</button></div>` : ''}
 
     <div class="dsec"><h4>${n.kind === 'board' ? 'Ask ' + esc(n.name) : 'Board review'}</h4>
-      <textarea id="askText" placeholder="${n.kind === 'board' ? 'Describe an idea, decision or plan for ' + esc(n.name) + ' to judge…' : 'Optional: what should the Board focus on?'}"></textarea>
+      <textarea data-mic id="askText" placeholder="${n.kind === 'board' ? 'Describe an idea, decision or plan for ' + esc(n.name) + ' to judge…' : 'Optional: what should the Board focus on?'}"></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
         <button class="btn gold" id="askBtn" onclick="askBoard('${n.id}')">${n.kind === 'board' ? '⚖️ Get verdict' : '⚖️ Ask the whole Board'}</button>
         ${isFinance ? `<button class="btn" id="briefBtn" onclick="runBrief()">📈 Run market brief now</button>` : ''}
@@ -744,7 +745,7 @@ function brainPanel() {
     <div class="dsec"><h4>Where your recent thoughts came from</h4>
       ${Object.entries(brain.sources).map(([s, c]) => `<div class="conn"><div class="sys" style="flex:1">${esc(label(s))}</div><span class="acc">${c}</span></div>`).join('') || '<p class="empty">Nothing yet.</p>'}</div>
     <div class="dsec"><h4>Run an idea past the Board</h4>
-      <textarea id="ideaText" placeholder="New business idea, a decision you're weighing, a plan…"></textarea>
+      <textarea data-mic id="ideaText" placeholder="New business idea, a decision you're weighing, a plan…"></textarea>
       <button class="btn gold" id="ideaBtn" style="margin-top:8px" onclick="askBoardIdea()">⚖️ Ask the Board</button>
       <div class="msg" id="ideaMsg"></div></div>
     <div class="dsec"><h4>Latest verdicts</h4>${boardOnes.map(reviewHtml).join('') || '<p class="empty">No verdicts yet.</p>'}</div>
@@ -792,7 +793,7 @@ function questionCards(items) {
       ${q.issue ? `<div class="qissue">${esc(q.issue)}</div>` : ''}
       <div class="qtext">${esc(q.question)}</div>
       ${opts ? `<div class="chips">${opts}</div>` : ''}
-      <div class="qanswer"><input id="qa${i}" placeholder="Your answer…" onkeydown="if(event.key==='Enter'){event.preventDefault();answerQ(${i})}">
+      <div class="qanswer"><input data-mic id="qa${i}" placeholder="Your answer…" onkeydown="if(event.key==='Enter'){event.preventDefault();answerQ(${i})}">
         <button class="btn primary" onclick="answerQ(${i})" ${coachBusy ? 'disabled' : ''}>Answer</button></div></div>`
   }).join('')
 }
@@ -850,7 +851,7 @@ function coachPanel() {
     ${coachBusy ? '<div class="typing">Coach is checking your home page…</div>' : ''}
   </div></div>
   <div style="padding:0 14px 8px"><button class="btn" style="width:100%" onclick="sendCoach(true)" ${coachBusy ? 'disabled' : ''}>🔍 Check my home page for mistakes</button></div>
-  <div class="chatbar"><textarea id="coachText" placeholder="Answer, or ask your coach anything…" rows="1"
+  <div class="chatbar"><textarea data-mic id="coachText" placeholder="Answer, or ask your coach anything…" rows="1"
     onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendCoach(false)}"></textarea>
     <button class="btn primary" onclick="sendCoach(false)" ${coachBusy ? 'disabled' : ''}>Send</button></div>`
 }
@@ -906,6 +907,7 @@ async function runReview(body, btn, msgId) {
   } finally { if ($(btn)) { $(btn).disabled = false; $(btn).textContent = label } }
 }
 async function askBoard(nodeId) {
+  window.stopVoice && window.stopVoice()
   const n = nodeById(nodeId), text = $('askText').value.trim()
   if (n.kind === 'board') {
     if (!text) return toast('Describe what ' + n.name + ' should judge.')
@@ -915,6 +917,7 @@ async function askBoard(nodeId) {
   }
 }
 async function askBoardIdea() {
+  window.stopVoice && window.stopVoice()
   const text = $('ideaText').value.trim()
   if (!text) return toast('Describe the idea first.')
   if (await runReview({ subject: text }, 'ideaBtn', 'ideaMsg')) $('ideaText').value = ''
@@ -928,6 +931,7 @@ async function runBrief() {
 
 async function sendCoach(audit, preset) {
   if (coachBusy) return
+  window.stopVoice && window.stopVoice()
   const text = audit ? '' : (preset || ($('coachText') && $('coachText').value) || '').trim()
   if (!audit && !text) return
   coachBusy = true
@@ -1035,7 +1039,7 @@ function openEditor(n) {
     <div class="grid2" style="grid-template-columns:70px 1fr">
       <div><label class="f">Icon</label><input id="eEmoji" value="${esc(n.emoji || (kind === 'board' ? '⚖️' : kind === 'section' ? '🗂️' : '🤖'))}" maxlength="4"></div>
       <div><label class="f">Name</label><input id="eName" value="${esc(n.name || '')}" placeholder="e.g. Zendesk Agent"></div></div>
-    <label class="f">What does it do?</label><textarea id="eDesc" rows="2">${esc(n.description || '')}</textarea>
+    <label class="f">What does it do?</label><textarea data-mic id="eDesc" rows="2">${esc(n.description || '')}</textarea>
     <div class="grid2">
       <div><label class="f">Runs on</label><input id="eRuns" value="${esc(n.runs_on || '')}" placeholder="Claude Code, Zapier…"></div>
       <div><label class="f">Status</label><select id="eStatus">${['planned', 'building', 'active', 'paused'].map(s => `<option ${s === (n.status || 'planned') ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
@@ -1043,7 +1047,7 @@ function openEditor(n) {
       <select id="eParent"><option value="">— Connected straight to the brain —</option>
         ${sections.map(s => `<option value="${s.id}" ${s.id === n.parent_id ? 'selected' : ''}>${esc(s.emoji + ' ' + s.name)}</option>`).join('')}</select></div>
     <label class="f" id="eInstrLabel">${kind === 'board' ? 'How should this member judge things?' : 'Instructions / notes'}</label>
-    <textarea id="eInstr" rows="4">${esc(n.instructions || '')}</textarea>
+    <textarea data-mic id="eInstr" rows="4">${esc(n.instructions || '')}</textarea>
     <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" id="eSave">${editing ? 'Save' : 'Add'}</button>
       <button class="btn ghost" onclick="closeEditor()">Cancel</button></div>
     ${editing ? '' : '<p class="empty" style="margin-top:10px">After adding, open it to connect the systems it can access. New agents and sections are sent to the Board for review.</p>'}`

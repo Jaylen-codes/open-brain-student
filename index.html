@@ -13,6 +13,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="config.js"></script>
+  <script src="voice.js" defer></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -245,7 +246,7 @@
 
     <!-- NOTE -->
     <div class="panel card active" id="panel-note">
-      <textarea id="noteText" placeholder="Capture anything — ideas, notes, things you learned, questions, plans..." rows="4"></textarea>
+      <textarea data-mic id="noteText" placeholder="Capture anything — ideas, notes, things you learned, questions, plans..." rows="4"></textarea>
       <div class="row">
         <button id="noteBtn" onclick="saveNote()">Save to Brain</button>
         <span class="hint">or Ctrl/⌘+Enter</span>
@@ -307,7 +308,7 @@
         <div class="ask-label" id="askLabel">Your brain wants to know</div>
         <div class="ask-text" id="askText">Thinking of a question...</div>
       </div>
-      <textarea id="askAnswer" placeholder="Answer however you like — a sentence or a paragraph. Skip it if you'd rather not say." rows="4"></textarea>
+      <textarea data-mic id="askAnswer" placeholder="Answer however you like — a sentence or a paragraph. Skip it if you'd rather not say." rows="4"></textarea>
       <div class="row" style="margin-top:0">
         <button id="askBtn" onclick="saveAnswer()">Save answer</button>
         <button class="ghost" id="askSkipBtn" onclick="nextQuestion()">Different question</button>
@@ -596,6 +597,7 @@
   }
 
   function saveNote() {
+    window.stopVoice && window.stopVoice()
     const el = document.getElementById('noteText')
     const text = el.value.trim()
     if (!text) return
@@ -818,6 +820,7 @@
   }
 
   function saveAnswer() {
+    window.stopVoice && window.stopVoice()
     const el = document.getElementById('askAnswer')
     const answer = el.value.trim()
     if (!askQuestion) return
