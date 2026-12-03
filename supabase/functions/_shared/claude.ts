@@ -64,7 +64,9 @@ export function explainError(err: unknown): string {
   const status = Number(e?.status ?? 0)
   const msg = String(e?.error?.error?.message ?? e?.message ?? err)
   if (/credit balance|billing|payment/i.test(msg)) return 'Your Anthropic account is out of credit. Add credit at console.anthropic.com → Billing.'
-  if (status === 401 || /api key|authentication/i.test(msg)) return 'Supabase has the wrong or an expired ANTHROPIC_API_KEY. Make a new key at console.anthropic.com and update the secret.'
+  if (status === 401) return 'Supabase has the wrong or an expired ANTHROPIC_API_KEY. Make a new key at console.anthropic.com and update the secret. (Claude said: ' + msg.slice(0, 160) + ')'
+  if (status === 403) return 'Your Anthropic key works but is not allowed to do this. (Claude said: ' + msg.slice(0, 200) + ')'
+  if (status === 404) return 'Claude could not find the model "' + BOARD_MODEL + '". (Claude said: ' + msg.slice(0, 160) + ')'
   if (status === 429) return 'Claude is rate-limiting your account right now. Wait a minute and try again.'
   if (status === 529 || /overloaded/i.test(msg)) return 'Claude is overloaded right now. Try again in a minute.'
   if (/timed? ?out|abort/i.test(msg)) return 'Claude took too long to answer. Try again.'
