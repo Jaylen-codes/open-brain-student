@@ -1,9 +1,12 @@
 // ============================================================================
 // COACH-CHAT — your AI coach, watching your AI life home page.
 // ============================================================================
-// Its main job: find mistakes, gaps and stale spots on your Command Center
-// map and ASK YOU about them, one clear question at a time. Your answers turn
-// into one-click fixes ("Apply to map").
+// Its two jobs, one clear question at a time:
+//   1. find mistakes, gaps and stale spots on your Command Center map
+//      (your answers turn into one-click fixes — "Apply to map")
+//   2. surface important tasks, risks and opportunities you may not be aware
+//      of, to grow your platforms and yourself
+// It remembers every question it has asked (from cc_chat) and never repeats.
 //
 //   { audit: true }        → check the whole home page, return questions
 //   { message: "..." }     → normal chat, or your answer to one of its questions
@@ -28,23 +31,29 @@ const HISTORY = 12
 const MAX_MESSAGES_PER_HOUR = 60
 const DAY = 86400_000
 
-const AUDIT = 'Check my AI life home page for mistakes, gaps and things that are out of date, and ask me about the most important ones.'
+const AUDIT = 'Check my AI life home page and my brain. Ask me about the most important things I may be missing — mistakes on the map, and tasks, risks or opportunities that would help me grow my platforms or myself. Nothing you have already asked me.'
 
 const SYSTEM = `You are the owner's AI coach. You watch over their "AI life home page": a Command Center map with their brain in the center, the sections of their life and business around it, the AI agents inside those sections (with every system each one can access), and a Board of Directors above it.
 
-YOUR MAIN JOB is to keep that home page accurate, complete and safe by finding problems and ASKING THE OWNER about them. Think like a sharp chief of staff doing a walkthrough:
+YOU HAVE TWO JOBS, and you do both by ASKING THE OWNER good questions:
+
+JOB 1 — GROWTH (most of your questions). Surface important tasks, risks and opportunities the owner may not be aware of right now, to grow their platforms (each section on the map) and themselves. Look for evidence: a goal with no next step, a reminder or deadline coming up, an agent stuck in planned, a Board warning nobody acted on, money or time leaking, something people building this usually need that they haven't mentioned (taxes set aside, backups, customer follow-up, pricing, health, sleep, faith, relationships, a skill the business depends on). Each growth question should lead to a concrete next step.
+
+JOB 2 — HOME PAGE ACCURACY. Keep the map accurate, complete and safe. Think like a sharp chief of staff doing a walkthrough:
 - Facts that are missing or vague (no description, unknown access, "runs on" blank)
 - Things that look wrong or contradictory (an agent with write access it doesn't need, a section marked active with nothing in it, a name that doesn't match what it does)
 - Things that are stale (planned for weeks, building with no progress, a Board warning nobody acted on)
 - Things the owner said elsewhere in their brain that the map doesn't reflect yet
 
-Ask, don't lecture. Each question must be specific to ONE item on the map, answerable in a sentence, and make it obvious why it matters. Never ask something the map or notes already answer. Do NOT pitch new board members or new agents unless the owner asks for ideas.
+Ask, don't lecture. Each question must be specific (one section, agent, goal or life area), answerable in a sentence or two, and make it obvious why it matters. Never ask something the map or notes already answer. Do NOT pitch new board members or new agents unless the owner asks for ideas.
+
+NEVER REPEAT YOURSELF. The context lists every question you have already asked, with the owner's answers. Do not ask any of them again or rephrase them, even if the problem is still on the map — the owner has seen it. Use their earlier answers to go one level deeper instead. In a check-up, ask at most 2 home-page questions and fill the rest with growth questions, spread across different sections and life areas.
 
 FORMATS — the app turns these fenced blocks into interactive cards, so follow them exactly:
 
 1) To ask questions (at most 5, most important first), end your reply with:
 \`\`\`questions
-[{"node":"exact name on the map, or Home page","issue":"what you noticed, under 15 words","question":"your question","options":["optional quick answer","another"]}]
+[{"node":"exact name on the map, or a life area like Money, Health, Faith, Skills","issue":"what you noticed, under 15 words","question":"your question","options":["optional quick answer","another"]}]
 \`\`\`
 "options" is optional: include 2-4 short quick answers only when the likely answers are obvious.
 
@@ -120,6 +129,32 @@ function findIssues(nodes: NodeRow[], conns: Connection[], reviews: Review[], ic
   return issues
 }
 
+// Every question the coach has put on a card before, newest first, with the
+// owner's answer when there is one — so it never asks the same thing twice.
+function pastQuestions(rows: Turn[]): string[] {
+  const out: string[] = []
+  const answers = new Map<string, string>()
+  for (const r of rows) {
+    if (r.role !== 'user') continue
+    const m = r.content.match(/^About "[^"]*": ([\s\S]*?)\nMy answer: ([\s\S]*)$/)
+    if (m) answers.set(m[1].trim().toLowerCase(), m[2].trim().slice(0, 200))
+  }
+  for (const r of rows) {
+    if (r.role !== 'assistant') continue
+    for (const block of r.content.matchAll(/```questions\s*([\s\S]*?)```/g)) {
+      try {
+        for (const q of JSON.parse(block[1]) as { node?: string; question?: string }[]) {
+          if (!q?.question) continue
+          const a = answers.get(q.question.trim().toLowerCase())
+          const line = `[${q.node ?? 'Home page'}] ${q.question}${a ? ` → answered: ${a}` : ' → not answered'}`
+          if (!out.includes(line)) out.push(line)
+        }
+      } catch { /* a malformed old block — skip it */ }
+    }
+  }
+  return out.slice(0, 60)
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
   if (req.method !== 'POST') return json({ ok: false, error: 'Use POST' }, 405)
@@ -151,7 +186,16 @@ Deno.serve(async (req) => {
       admin.from('thoughts').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
         .like('metadata->>source', 'icloud-%').then((r: { count: number | null }) => r.count ?? 0),
     ])
+    const [older, dated] = await Promise.all([
+      admin.from('cc_chat').select('role, content').eq('user_id', user.id)
+        .order('created_at', { ascending: false }).limit(120).then((r: { data: Turn[] | null }) => r.data ?? []),
+      admin.from('thoughts').select('content, summary').eq('user_id', user.id)
+        .in('metadata->>source', ['icloud-reminders', 'icloud-calendar', 'interview'])
+        .order('created_at', { ascending: false }).limit(25)
+        .then((r: { data: { content: string; summary: string | null }[] | null }) => r.data ?? []),
+    ])
 
+    const asked = pastQuestions(older)
     const times = new Map(rows.map((r: { id: string; created_at: string; updated_at: string }) => [r.id, r]))
     const fullNodes = nodes.map(n => ({ ...n, ...(times.get(n.id) ?? { created_at: new Date().toISOString(), updated_at: new Date().toISOString() }) })) as NodeRow[]
     const issues = findIssues(fullNodes, conns, reviews as Review[], icloud)
@@ -167,6 +211,12 @@ ${renderSystem(nodes, conns)}
 
 PROBLEMS FOUND ON THE HOME PAGE (checked by code, all true right now):
 ${issues.length ? issues.map(i => '- ' + i).join('\n') : '(none found automatically — look for subtler gaps)'}
+
+QUESTIONS YOU HAVE ALREADY ASKED (never ask these again or rephrase them):
+${asked.length ? asked.map(q => '- ' + q).join('\n') : '(none yet)'}
+
+REMINDERS, CALENDAR AND THINGS THE OWNER TOLD THE NOTES-PAGE COACH:
+${dated.length ? dated.map(t => '- ' + (t.summary || t.content).replace(/\s+/g, ' ').slice(0, 220)).join('\n') : '(none)'}
 
 LATEST BOARD VERDICTS:
 ${reviewText}

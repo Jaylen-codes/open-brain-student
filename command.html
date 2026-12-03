@@ -845,12 +845,12 @@ function bubble(m) {
 let coachBusy = false
 function coachPanel() {
   proposals = []; qcards = []; updates = []
-  return head('💬', 'Coach', 'Checks your home page for mistakes', '') + `
+  return head('💬', 'Coach', 'Helps you grow and keeps your map right', '') + `
   <div class="dbody" id="chatLog"><div class="chat">
     ${chat.length ? chat.map(bubble).join('') : `<p class="empty">I walk through your home page looking for mistakes, gaps and anything out of date, then ask you about them. Your answers become one-click fixes.</p>`}
     ${coachBusy ? '<div class="typing">Coach is checking your home page…</div>' : ''}
   </div></div>
-  <div style="padding:0 14px 8px"><button class="btn" style="width:100%" onclick="sendCoach(true)" ${coachBusy ? 'disabled' : ''}>🔍 Check my home page for mistakes</button></div>
+  <div style="padding:0 14px 8px"><button class="btn" style="width:100%" onclick="sendCoach(true)" ${coachBusy ? 'disabled' : ''}>🔍 What am I missing? (new questions)</button></div>
   <div class="chatbar"><textarea data-mic id="coachText" placeholder="Answer, or ask your coach anything…" rows="1"
     onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendCoach(false)}"></textarea>
     <button class="btn primary" onclick="sendCoach(false)" ${coachBusy ? 'disabled' : ''}>Send</button></div>`

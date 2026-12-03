@@ -147,6 +147,8 @@
     .ask-q { background: #12121f; border-left: 3px solid #6366f1; border-radius: 8px; padding: 14px 16px; }
     .ask-label { font-size: 0.7rem; color: #8b8df5; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
     .ask-text { font-size: 1.05rem; color: #fff; line-height: 1.45; }
+    .ask-why { font-size: 0.8rem; color: #9a9ab8; margin-top: 8px; line-height: 1.4; }
+    .ask-why:empty { display: none; }
 
     /* PDF drop zone */
     .drop {
@@ -307,6 +309,7 @@
       <div class="ask-q">
         <div class="ask-label" id="askLabel">Your brain wants to know</div>
         <div class="ask-text" id="askText">Thinking of a question...</div>
+        <div class="ask-why" id="askWhy"></div>
       </div>
       <textarea data-mic id="askAnswer" placeholder="Answer however you like — a sentence or a paragraph. Skip it if you'd rather not say." rows="4"></textarea>
       <div class="row" style="margin-top:0">
@@ -788,33 +791,60 @@
   ]
   let askQuestion = ''
   let askFromAI = false
+  let askArea = ''
   const askedThisVisit = []
 
+  // Starter questions you've already seen are remembered on this computer,
+  // so the fallback list doesn't loop back to the same ones.
+  function seenStarters() {
+    try { return JSON.parse(localStorage.getItem('ob.seenStarters') || '[]') } catch (_) { return [] }
+  }
   function starterQuestion() {
-    const fresh = STARTER_QUESTIONS.filter(q => !askedThisVisit.includes(q))
-    const pool = fresh.length ? fresh : STARTER_QUESTIONS
-    return pool[Math.floor(Math.random() * pool.length)]
+    const seen = seenStarters().concat(askedThisVisit)
+    const fresh = STARTER_QUESTIONS.filter(q => !seen.includes(q))
+    if (!fresh.length) return null
+    const q = fresh[Math.floor(Math.random() * fresh.length)]
+    try { localStorage.setItem('ob.seenStarters', JSON.stringify(seenStarters().concat(q))) } catch (_) {}
+    return q
   }
 
   async function nextQuestion() {
     const text = document.getElementById('askText')
     const skip = document.getElementById('askSkipBtn')
     skip.disabled = true
-    text.textContent = 'Thinking of a question...'
+    const why = document.getElementById('askWhy')
+    text.textContent = 'Looking through your brain for what matters right now...'
+    why.textContent = ''
     setMsg('askMsg', '')
+    let label = 'Starter question'
     try {
       const { data, error } = await db.functions.invoke('ask-me', { body: { skip: askedThisVisit.slice(-10) } })
-      if (error || !data || !data.ok || !data.question) throw new Error((data && data.error) || (error && error.message) || 'no question')
+      let reason = data && data.error
+      if (!reason && error && error.context && error.context.json) {
+        try { reason = (await error.context.json()).error } catch (_) {}
+      }
+      if (error || !data || !data.ok || !data.question) throw new Error(reason || (error && error.message) || 'no question')
       askQuestion = data.question
       askFromAI = true
+      askArea = data.area || ''
+      label = askArea ? 'Coach · ' + askArea : 'Your coach asks'
+      why.textContent = data.why ? 'Why I\'m asking: ' + data.why : ''
     } catch (e) {
       console.warn('ask-me unavailable, using a starter question:', e.message)
-      askQuestion = starterQuestion()
       askFromAI = false
+      askArea = ''
+      askQuestion = starterQuestion()
+      why.textContent = '⚠️ Your AI coach couldn\'t answer (' + e.message + '), so this is a built-in question.'
+      if (!askQuestion) {
+        askQuestion = ''
+        text.textContent = 'You\'ve answered all the built-in questions.'
+        skip.disabled = false
+        return
+      }
     }
     askedThisVisit.push(askQuestion)
     text.textContent = askQuestion
-    document.getElementById('askLabel').textContent = askFromAI ? 'Your brain wants to know' : 'Starter question'
+    document.getElementById('askLabel').textContent = label
     skip.disabled = false
     document.getElementById('askAnswer').focus()
   }
@@ -828,7 +858,7 @@
     const question = askQuestion
     withSaving('askBtn', 'askMsg', async () => {
       await insertThought('💬 About me\nQ: ' + question + '\n\nA: ' + answer,
-        { source: 'interview', question, ai_question: askFromAI })
+        { source: 'interview', question, ai_question: askFromAI, area: askArea || null })
       el.value = ''
       setTimeout(nextQuestion, 900)
     })
